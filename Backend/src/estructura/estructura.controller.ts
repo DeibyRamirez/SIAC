@@ -5,6 +5,14 @@ import { RolUsuario } from '@prisma/client';
 import { EstructuraService } from './estructura.service';
 import { Roles, RolesGuard } from '../common/guards/roles.guard';
 import { ApiContrato } from '../openapi/api-contrato';
+import {
+  ActualizarCarpetaDto,
+  ActualizarDocumentoDto,
+  ActualizarEtapaDto,
+  CrearCarpetaDto,
+  CrearDocumentoDto,
+  CrearEtapaDto,
+} from './dto/estructura.dto';
 
 const CUERPO_ETAPA = {
   type: 'object',
@@ -72,7 +80,7 @@ export class EstructuraController {
   @Roles(RolUsuario.Administrador)
   @ApiContrato({ resumen: 'Crea una etapa', roles: ['Administrador'], creacion: true })
   @ApiBody({ schema: CUERPO_ETAPA })
-  crearEtapa(@Body() body: { nombre: string; tipo: string; descripcion: string; orden: number }) {
+  crearEtapa(@Body() body: CrearEtapaDto) {
     return this.estructuraService.crearEtapa(body);
   }
 
@@ -80,7 +88,7 @@ export class EstructuraController {
   @Roles(RolUsuario.Administrador)
   @ApiContrato({ resumen: 'Actualiza una etapa', roles: ['Administrador'], tambien: [404] })
   @ApiBody({ schema: CUERPO_ETAPA_PARCIAL })
-  actualizarEtapa(@Param('id') id: string, @Body() body: Partial<{ nombre: string; descripcion: string; activa: boolean; orden: number }>) {
+  actualizarEtapa(@Param('id') id: string, @Body() body: ActualizarEtapaDto) {
     return this.estructuraService.actualizarEtapa(id, body);
   }
 
@@ -95,7 +103,7 @@ export class EstructuraController {
   @Roles(RolUsuario.Administrador)
   @ApiContrato({ resumen: 'Crea una carpeta', roles: ['Administrador'], creacion: true })
   @ApiBody({ schema: CUERPO_CARPETA })
-  crearCarpeta(@Body() body: { etapaId: string; condicionId?: string; nombre: string; descripcion: string; orden: number }) {
+  crearCarpeta(@Body() body: CrearCarpetaDto) {
     return this.estructuraService.crearCarpeta(body);
   }
 
@@ -103,7 +111,7 @@ export class EstructuraController {
   @Roles(RolUsuario.Administrador)
   @ApiContrato({ resumen: 'Actualiza una carpeta', roles: ['Administrador'], tambien: [404] })
   @ApiBody({ schema: CUERPO_ETAPA_PARCIAL })
-  actualizarCarpeta(@Param('id') id: string, @Body() body: Partial<{ nombre: string; descripcion: string; activa: boolean; orden: number }>) {
+  actualizarCarpeta(@Param('id') id: string, @Body() body: ActualizarCarpetaDto) {
     return this.estructuraService.actualizarCarpeta(id, body);
   }
 
@@ -118,7 +126,7 @@ export class EstructuraController {
   @Roles(RolUsuario.Administrador)
   @ApiContrato({ resumen: 'Crea un documento requerido', roles: ['Administrador'], creacion: true })
   @ApiBody({ schema: CUERPO_DOCUMENTO })
-  crearDocumento(@Body() body: { carpetaId: string; nombre: string; esPlantilla: boolean; formato: 'PDF' | 'DOCX' | 'XLSX'; obligatorio: boolean; orden: number }) {
+  crearDocumento(@Body() body: CrearDocumentoDto) {
     return this.estructuraService.crearDocumento(body);
   }
 
@@ -135,7 +143,7 @@ export class EstructuraController {
       },
     },
   })
-  actualizarDocumento(@Param('id') id: string, @Body() body: Partial<{ nombre: string; obligatorio: boolean; orden: number }>) {
+  actualizarDocumento(@Param('id') id: string, @Body() body: ActualizarDocumentoDto) {
     return this.estructuraService.actualizarDocumento(id, body);
   }
 

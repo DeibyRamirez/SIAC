@@ -84,6 +84,13 @@ describe('validarEntornoProduccion', () => {
     expect(errores.join(' ')).toMatch(/JWT_SECRETO/);
   });
 
+  it('rechaza JWT_SECRETO corto o de ejemplo en producción', () => {
+    const corto = validarEntornoProduccion({ ...completo, JWT_SECRETO: 'corto' });
+    expect(corto.errores.join(' ')).toMatch(/JWT_SECRETO/);
+    const ejemplo = validarEntornoProduccion({ ...completo, JWT_SECRETO: 'dev-secreto' });
+    expect(ejemplo.errores.join(' ')).toMatch(/JWT_SECRETO/);
+  });
+
   it('advierte de almacén local, TZ y FRONTEND_URL', () => {
     const { errores, advertencias } = validarEntornoProduccion({
       ...completo,

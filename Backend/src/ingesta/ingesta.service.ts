@@ -1,4 +1,9 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import * as ExcelJS from 'exceljs';
 import { PrismaService } from '../prisma/prisma.module';
 import { CodigoDocumentoGuia, EstadoEvidencia, RolUsuario } from '@prisma/client';
@@ -7,6 +12,10 @@ import {
   motivoBloqueoCargaPeriodo,
   REGEX_PERIODO_ACADEMICO,
 } from '../dominio/periodo-academico';
+import { codigosGuiaPermitidos } from '../programas/catalogo-tramites-siac';
+import { validarNuevaCargaEvidencia } from '../dominio/reglas-carga-evidencia';
+import { ServicioAlcancePrograma } from '../common/alcance/servicio-alcance-programa';
+import { AvanceProcesoSIACService } from '../programas/avance-proceso-siac.service';
 
 interface FilaExcel {
   fila: number;
@@ -18,9 +27,17 @@ interface FilaExcel {
 
 const CODIGOS_GUIA = Object.values(CodigoDocumentoGuia) as string[];
 
+function esGuiaInstitucional(codigoGuia: CodigoDocumentoGuia): boolean {
+  return codigoGuia === CodigoDocumentoGuia.G3 || codigoGuia === CodigoDocumentoGuia.G4;
+}
+
 @Injectable()
 export class IngestaService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly alcance: ServicioAlcancePrograma,
+    private readonly avanceProceso: AvanceProcesoSIACService,
+  ) {}
 
   async parsearExcel(
     buffer: Buffer,
@@ -88,13 +105,16 @@ export class IngestaService {
       }
 
       try {
-        await this.crearEvidenciaDesdeFila(datos, autorId);
+        await this.crearEvidenciaDesdeFila(datos, autorId, rol);
         exitosos++;
-      } catch {
-        errores.push({
-          fila: numeroFila,
-          motivo: 'Programa no encontrado o error al guardar',
-        });
+      } catch (error) {
+        const motivo =
+          error instanceof BadRequestException ||
+          error instanceof ForbiddenException ||
+          error instanceof ConflictException
+            ? error.message
+            : 'Programa no encontrado o error al guardar';
+        errores.push({ fila: numeroFila, motivo });
       }
     }
 
@@ -106,7 +126,11 @@ export class IngestaService {
     };
   }
 
-  private async crearEvidenciaDesdeFila(datos: FilaExcel, autorId: string) {
+  private async crearEvidenciaDesdeFila(
+    datos: FilaExcel,
+    autorId: string,
+    rol: RolUsuario,
+  ) {
     const programa = await this.prisma.programa.findUnique({
       where: { codigo: datos.programaCodigo },
     });
@@ -116,8 +140,66 @@ export class IngestaService {
     }
 
     const autor = await this.prisma.usuario.findUnique({ where: { id: autorId } });
-
     const codigoGuia = datos.codigoGuia as CodigoDocumentoGuia;
+
+    if (esGuiaInstitucional(codigoGuia)) {
+      const responsable = await this.alcance.esResponsableProcesoInstitucional(autorId);
+      if (!responsable) {
+        throw new ForbiddenException(
+          'No está asignado como responsable del proceso institucional (G3/G4).',
+        );
+      }
+      const institucion = await this.prisma.institucion.findFirst();
+      if (!institucion) {
+        throw new BadRequestException(
+          'No hay institución configurada para evidencias G3/G4.',
+        );
+      }
+      const permitidas = codigosGuiaPermitidos(institucion.tipoTramiteActivo);
+      if (!permitidas.includes(codigoGuia)) {
+        throw new BadRequestException(
+          `La guía ${codigoGuia} no corresponde al trámite activo de la institución (${institucion.tipoTramiteActivo}).`,
+        );
+      }
+      const progreso = await this.avanceProceso.calcularProgresoInstitucion(institucion.id);
+      const bloqueo = validarNuevaCargaEvidencia(codigoGuia, progreso);
+      if (bloqueo) throw new ConflictException(bloqueo);
+
+      await this.prisma.evidencia.create({
+        data: {
+          nombre: datos.nombre!,
+          institucionId: institucion.id,
+          periodo: datos.periodo!,
+          codigoGuia,
+          requiereChecklistMaestro: false,
+          estado: EstadoEvidencia.Borrador,
+          autorId,
+          nombreArchivo: `${datos.nombre}.xlsx`,
+          responsable: autor?.nombre,
+        },
+      });
+      return;
+    }
+
+    if (rol !== RolUsuario.Administrador && rol !== RolUsuario.SuperAdmin) {
+      const asignado = await this.alcance.estaAsignado(autorId, programa.id);
+      if (!asignado) {
+        throw new ForbiddenException('No tiene este programa asignado.');
+      }
+    }
+
+    if (programa.tipoTramiteActivo) {
+      const permitidas = codigosGuiaPermitidos(programa.tipoTramiteActivo);
+      if (!permitidas.includes(codigoGuia)) {
+        throw new BadRequestException(
+          `La guía ${codigoGuia} no corresponde al trámite activo del programa (${programa.tipoTramiteActivo}).`,
+        );
+      }
+    }
+
+    const progreso = await this.avanceProceso.calcularProgresoPrograma(programa.id);
+    const bloqueo = validarNuevaCargaEvidencia(codigoGuia, progreso);
+    if (bloqueo) throw new ConflictException(bloqueo);
 
     await this.prisma.evidencia.create({
       data: {

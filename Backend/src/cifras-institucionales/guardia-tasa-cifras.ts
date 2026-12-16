@@ -1,18 +1,17 @@
 import { ExecutionContext, HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { ThrottlerGuard, ThrottlerLimitDetail } from '@nestjs/throttler';
-import { createHash } from 'crypto';
 
 /**
- * 30 POST y 120 GET por minuto. El contador usa el SHA-256 de x-api-key, nunca la clave.
- * Sin cabecera, el contador es la IP para no mezclar anónimos con un integrador.
+ * 30 POST y 120 GET por minuto. El contador usa el id del integrador ya autenticado si existe;
+ * en caso contrario usa la IP. Nunca usa la cabecera x-api-key sin autenticar, porque rotar
+ * valores arbitrarios creaba un cupo nuevo y permitía evadir el límite.
  */
 @Injectable()
 export class GuardiaTasaCifras extends ThrottlerGuard {
   protected async getTracker(req: Record<string, unknown>): Promise<string> {
-    const headers = req.headers as Record<string, string | string[] | undefined> | undefined;
-    const cruda = headers?.['x-api-key'];
-    if (typeof cruda === 'string' && cruda.length > 0 && cruda.length <= 200) {
-      return createHash('sha256').update(cruda).digest('hex');
+    const integrador = req.integrador as { id?: unknown } | undefined;
+    if (typeof integrador?.id === 'string' && integrador.id.length > 0) {
+      return `integrador:${integrador.id}`;
     }
     const ip = typeof req.ip === 'string' && req.ip ? req.ip : 'sin-ip';
     return `ip:${ip}`;

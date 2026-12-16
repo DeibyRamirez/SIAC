@@ -42,8 +42,12 @@ export class CifrasInstitucionalesController {
       'Filtro periodo en las categorías con periodo, y sede solo en infraestructura. ' +
       'No devuelve nombre_estudiante, codigo_estudiante, nombre_profesor ni nombre_egresado.',
   })
-  listar(@Param('categoria') categoria: string, @Query() consulta: ConsultaCifrasDto) {
-    return this.cifras.listar(categoria, consulta);
+  listar(
+    @Param('categoria') categoria: string,
+    @Query() consulta: ConsultaCifrasDto,
+    @Req() req: { integrador: { id: string } },
+  ) {
+    return this.cifras.listar(categoria, consulta, req.integrador.id);
   }
 
   @Post(':categoria/envios')

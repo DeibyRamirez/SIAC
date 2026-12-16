@@ -64,8 +64,11 @@ export function validarEntornoProduccion(
   if (entorno.NODE_ENV !== 'production') return { errores, advertencias };
 
   if (!entorno.DATABASE_URL?.trim()) errores.push('Falta DATABASE_URL.');
-  if (!entorno.JWT_SECRETO?.trim()) {
+  const secretoJwt = entorno.JWT_SECRETO?.trim();
+  if (!secretoJwt) {
     errores.push('Falta JWT_SECRETO (no se permite el secreto de desarrollo en producción).');
+  } else if (secretoJwt.length < 32 || secretoJwt === 'dev-secreto' || secretoJwt === 'CHANGE_ME_JWT_SECRET') {
+    errores.push('JWT_SECRETO es débil: use al menos 32 caracteres aleatorios en producción.');
   }
   if (!entorno.FRONTEND_URL?.trim()) {
     advertencias.push('Falta FRONTEND_URL: los enlaces de los correos apuntarán a localhost.');

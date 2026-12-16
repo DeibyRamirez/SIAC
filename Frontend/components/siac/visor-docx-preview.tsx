@@ -16,6 +16,10 @@ import {
   limpiarAnotaciones,
   type LineaAnotacion,
 } from '@/lib/utilidades/anotar-diff-docx'
+import {
+  neutralizarDomDocx,
+  sanitizarDocxParaPreview,
+} from '@/lib/utilidades/sanitizar-docx'
 import { cn } from '@/lib/utils'
 
 interface VisorDocxPreviewProps {
@@ -76,12 +80,16 @@ export function VisorDocxPreview({
       try {
         const buffer = await cargarDocumento()
         if (cancelado) return
-        await renderAsync(buffer, nodo, undefined, {
+        const bufferSeguro = await sanitizarDocxParaPreview(buffer)
+        if (cancelado) return
+        await renderAsync(bufferSeguro, nodo, undefined, {
           className: 'docx-preview-siac',
           inWrapper: true,
           ignoreWidth: false,
           ignoreHeight: false,
         })
+        if (cancelado) return
+        neutralizarDomDocx(nodo)
       } catch {
         if (!cancelado) {
           setError('No se pudo previsualizar el documento Word.')

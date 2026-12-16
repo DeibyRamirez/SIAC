@@ -9,11 +9,14 @@ export interface UsuarioSesion {
   rol: RolUsuario;
   activo: boolean;
   responsableProcesoInstitucional: boolean;
+  versionSesion: number;
 }
 
 export interface UsuarioLogin extends UsuarioSesion {
   contrasena: string;
 }
+
+type UsuarioPublico = Omit<Usuario, 'contrasena' | 'versionSesion'>;
 
 @Injectable()
 export class UsuarioRepositorio {
@@ -44,7 +47,7 @@ export class UsuarioRepositorio {
     return this.prisma.usuario.findUnique({ where: { id } });
   }
 
-  listarTodos(): Promise<Omit<Usuario, 'contrasena'>[]> {
+  listarTodos(): Promise<UsuarioPublico[]> {
     return this.prisma.usuario.findMany({
       select: {
         id: true,
@@ -151,7 +154,7 @@ export class UsuarioRepositorio {
     return this.prisma.usuario.update({ where: { id }, data: datos });
   }
 
-  crear(datos: Prisma.UsuarioCreateInput): Promise<Omit<Usuario, 'contrasena'>> {
+  crear(datos: Prisma.UsuarioCreateInput): Promise<UsuarioPublico> {
     return this.prisma.usuario.create({
       data: datos,
       select: {
@@ -170,6 +173,14 @@ export class UsuarioRepositorio {
         createdAt: true,
         updatedAt: true,
       },
+    });
+  }
+
+  async incrementarVersionSesion(id: string): Promise<void> {
+    await this.prisma.usuario.update({
+      where: { id },
+      data: { versionSesion: { increment: 1 } },
+      select: { id: true },
     });
   }
 

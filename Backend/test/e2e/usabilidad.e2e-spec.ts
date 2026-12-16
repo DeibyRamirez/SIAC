@@ -49,7 +49,12 @@ describe('Usabilidad: reemplazo de documento validado y límite de texto', () =>
     const ajeno = await crearUsuarioE2E(ctx.prisma, { alias: 'revisor-ajeno-usab', rol: RolUsuario.Revisor, contrasena: claveAjeno });
     revisorAjenoId = ajeno.id;
     // Mismo JWT que emite /auth/login (los sintéticos no usan el dominio institucional).
-    tokenRevisorAjeno = ctx.app.get(JwtService).sign({ sub: ajeno.id, correo: ajeno.correo, rol: ajeno.rol });
+    tokenRevisorAjeno = ctx.app.get(JwtService).sign({
+      sub: ajeno.id,
+      correo: ajeno.correo,
+      rol: ajeno.rol,
+      tv: 0,
+    });
 
     const evidencia = await crearEvidencia(ctx.prisma, {
       nombre: 'Documento Cumple',
@@ -116,13 +121,13 @@ describe('Usabilidad: reemplazo de documento validado y límite de texto', () =>
     );
   });
 
-  it('Revisor sin el programa asignado recibe 403', async () => {
+  it('Revisor sin el programa asignado recibe 404 uniforme', async () => {
     await subirBuffer(
       evidenciaId,
       tokenRevisorAjeno,
       await crearDocxE2E('ajeno'),
       'ajeno',
-      403,
+      404,
     );
   });
 

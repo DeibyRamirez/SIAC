@@ -2027,6 +2027,70 @@
         ]
       }
     },
+    "/api/v1/auth/logout": {
+      "post": {
+        "description": "Cualquier usuario con sesión válida.\n\nIncrementa la versión de sesión del usuario: los JWT emitidos antes dejan de ser válidos.",
+        "operationId": "AuthController_cerrarSesion",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Confirma la revocación de la sesión del usuario."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpDto"
+                }
+              }
+            },
+            "description": "Cuerpo, consulta o regla de negocio inválidos."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpDto"
+                }
+              }
+            },
+            "description": "Token ausente, vencido, credenciales inválidas o usuario inactivo."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpDto"
+                }
+              }
+            },
+            "description": "El rol o el alcance del programa no permiten la operación."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorHttpDto"
+                }
+              }
+            },
+            "description": "Error no controlado o de base de datos. Fuera de production y solo en 500 puede incluir detalle."
+          }
+        },
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "summary": "Cierra la sesión e invalida los tokens emitidos",
+        "tags": [
+          "Autenticación"
+        ],
+        "x-siac-roles": [
+          "autenticado"
+        ]
+      }
+    },
     "/api/v1/auth/perfil": {
       "get": {
         "description": "Cualquier usuario con sesión válida.\n\nEl payload lo arma JwtStrategy: id, correo, nombre, rol y responsableProcesoInstitucional.",
@@ -6543,7 +6607,7 @@
     },
     "/api/v1/institucion/resumen": {
       "get": {
-        "description": "Roles: Administrador, SuperAdmin, Cargador, Revisor. SuperAdmin también puede: RolesGuard lo deja pasar aunque el rol no esté en la lista.",
+        "description": "Roles: Administrador, SuperAdmin, Cargador, Revisor. SuperAdmin también puede: RolesGuard lo deja pasar aunque el rol no esté en la lista.\n\n403 si quien consulta no es responsable del proceso institucional.",
         "operationId": "InstitucionController_obtenerResumen",
         "parameters": [],
         "responses": {

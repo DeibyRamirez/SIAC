@@ -30,16 +30,38 @@ describe('reemplazo de ámbito de cifras', () => {
     prisma.$transaction.mockClear();
   });
 
-  it('borra y vuelve a insertar solo el periodo del lote, dentro de una transacción', async () => {
+  it('borra y vuelve a insertar solo el periodo y el integrador del lote, dentro de una transacción', async () => {
     const resultado = await servicio.enviar('estudiantes', { registros: [estudiante] }, 'int-1');
     expect(resultado).toEqual({ filasOk: 1, filasError: 0, errores: [] });
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(deleteMany).toHaveBeenCalledWith({ where: { periodoAcademico: '2026-1' } });
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: { periodoAcademico: '2026-1', integradorId: 'int-1' },
+    });
     const escritos = createMany.mock.calls[0][0].data as Array<Record<string, unknown>>;
     expect(escritos).toHaveLength(1);
     expect(escritos[0].integradorId).toBe('int-1');
     expect(escritos[0].nombreEstudiante).toBe('Ana Pérez');
     expect(escritos[0].enviadoEn).toBeInstanceOf(Date);
+  });
+
+  it('al listar filtra por el integrador autenticado', async () => {
+    const count = jest.fn().mockResolvedValue(0);
+    const findMany = jest.fn().mockResolvedValue([]);
+    const prismaLista = {
+      cifraEstudiante: { count, findMany },
+    };
+    const servicioLista = new CifrasInstitucionalesService(prismaLista as never);
+
+    await servicioLista.listar('estudiantes', { periodo: '2026-1' }, 'int-1');
+
+    expect(count).toHaveBeenCalledWith({
+      where: { integradorId: 'int-1', periodoAcademico: '2026-1' },
+    });
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { integradorId: 'int-1', periodoAcademico: '2026-1' },
+      }),
+    );
   });
 
   it('no escribe nada si hay un error de validación', async () => {

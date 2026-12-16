@@ -25,6 +25,14 @@ const CABECERAS_NO_REENVIABLES = new Set([
   'proxy-authorization',
   'proxy-connection',
   'accept-encoding',
+  // No propagar cabeceras de proxy controladas por el cliente: permitirían falsificar req.ip
+  // y evadir el rate limiting del backend (p. ej. login con X-Forwarded-For rotativo).
+  'forwarded',
+  'x-forwarded-for',
+  'x-forwarded-host',
+  'x-forwarded-proto',
+  'x-forwarded-port',
+  'x-real-ip',
 ]);
 
 /**

@@ -122,7 +122,8 @@ export class CifrasInstitucionalesService {
       this.prisma.$transaction(
         async (tx) => {
           const modelo = delegado(tx, nombre);
-          await modelo.deleteMany({ where: { [campo]: ambito } });
+          // Solo se reemplazan las filas del propio integrador en ese ámbito.
+          await modelo.deleteMany({ where: { [campo]: ambito, integradorId } });
           await modelo.createMany({
             data: validacion.filas.map((fila) =>
               datosPrisma(esquema, fila.datos, integradorId, enviadoEn),
@@ -139,6 +140,7 @@ export class CifrasInstitucionalesService {
   async listar(
     categoria: string,
     consulta: { pagina?: string; limite?: string; periodo?: string; sede?: string },
+    integradorId: string,
   ): Promise<PaginaCifras> {
     const esquema = this.esquemaO404(categoria);
     const pagina = enteroConsulta(consulta.pagina, 'pagina', 1);
@@ -156,7 +158,7 @@ export class CifrasInstitucionalesService {
       throw new BadRequestException(MENSAJE_PERIODO_INVALIDO);
     }
 
-    const where: Record<string, unknown> = {};
+    const where: Record<string, unknown> = { integradorId };
     const campo = campoAmbito(esquema);
     if (periodo) where[campo] = periodo;
     if (sede) where[campo] = sede;

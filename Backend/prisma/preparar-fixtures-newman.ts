@@ -1,7 +1,7 @@
 /**
  * Datos de negocio efímeros para Newman (BD local/CI). Escribe IDs en docs/pruebas/postman/fixtures-newman.ids.json
  */
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -240,6 +240,15 @@ async function main(): Promise<void> {
 
     const rutaLocal = process.env.ALMACEN_LOCAL_RUTA ?? join(REPO, 'Backend/almacen-local');
     const claveAlmacen = `newman/descarga-prueba.docx`;
+    const secretoFirma = process.env.JWT_SECRETO?.trim();
+    if (!secretoFirma) {
+      throw new Error('[newman-fixtures] Defina JWT_SECRETO para firmar la URL local de prueba.');
+    }
+    const expiraAlmacen = Math.floor(Date.now() / 1000) + 3600;
+    const firmaAlmacen = createHmac('sha256', secretoFirma)
+      .update(`${claveAlmacen}\n${expiraAlmacen}`)
+      .digest('hex');
+    const claveAlmacenFirmada = `${claveAlmacen}?expira=${expiraAlmacen}&firma=${firmaAlmacen}`;
     const rutaAbs = join(rutaLocal, claveAlmacen);
     mkdirSync(join(rutaLocal, 'newman'), { recursive: true });
     mkdirSync(join(rutaLocal, 'evidencias/newman'), { recursive: true });
@@ -317,7 +326,7 @@ async function main(): Promise<void> {
       integradorId: integrador.id,
       integradorIdRevocar: integradorRevocar.id,
       apiKeyIntegrador: claveIntegradorPlano,
-      almacenClavePrueba: claveAlmacen,
+      almacenClavePrueba: claveAlmacenFirmada,
       categoriaCifras: 'estudiantes',
       periodoAcademico: '2026-1',
       tipoTramite: 'RegistroCalificadoNuevo',

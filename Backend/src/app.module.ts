@@ -24,14 +24,14 @@ import { ConfiguracionModule } from './configuracion/configuracion.module';
 import { SaludModule } from './salud/salud.module';
 import { CifrasInstitucionalesModule } from './cifras-institucionales/cifras-institucionales.module';
 import { MiddlewareContextoRls } from './prisma/middleware-contexto-rls';
-import { limiteLoginIntentos, limiteLoginTtlMs } from './common/config/limites-auth';
+import { limiteLoginIntentosIp, limiteLoginTtlMs } from './common/config/limites-auth';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [configuracionEnv] }),
     ThrottlerModule.forRoot({
       throttlers: [
-        { name: 'login', ttl: limiteLoginTtlMs(), limit: limiteLoginIntentos() },
+        { name: 'login', ttl: limiteLoginTtlMs(), limit: limiteLoginIntentosIp() },
         { name: 'cifras', ttl: 60_000, limit: 120 },
       ],
     }),

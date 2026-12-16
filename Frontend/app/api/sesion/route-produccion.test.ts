@@ -27,7 +27,14 @@ describe('BFF /api/sesion en producción (Vercel)', () => {
     globalThis.fetch = espiaFetch as unknown as typeof fetch;
 
     const respuesta = await POST(
-      new Request('https://siac.vercel.app/api/sesion', { method: 'POST', body: '{}' }),
+      new Request('https://siac.vercel.app/api/sesion', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://siac.vercel.app',
+        },
+        body: '{}',
+      }),
     );
 
     expect(espiaFetch).toHaveBeenCalledWith(

@@ -8,6 +8,7 @@ import { FormatoArchivo, RolUsuario, TipoTramitePlantilla } from '@prisma/client
 import { PlantillaRepositorio } from './plantilla.repositorio';
 import { AlmacenamientoService } from '../almacenamiento/almacenamiento.service';
 import { CrearPlantillaDto, ActualizarPlantillaDto } from './dto/plantilla.dto';
+import { validarDocxSeguro } from '../docx/validar-docx';
 
 @Injectable()
 export class PlantillasService {
@@ -23,7 +24,7 @@ export class PlantillasService {
 
   async crear(dto: CrearPlantillaDto, archivo?: Express.Multer.File) {
     if (archivo) {
-      this.validarArchivoDocx(archivo);
+      await this.validarArchivoDocx(archivo);
     }
 
     const nombreFinal = archivo
@@ -114,7 +115,7 @@ export class PlantillasService {
     if (rol === RolUsuario.Cargador) {
       throw new ForbiddenException('No tiene permiso para editar plantillas.');
     }
-    this.validarArchivoDocx(archivo);
+    await this.validarArchivoDocx(archivo);
     const plantilla = await this.plantillaRepo.buscarPorId(id);
     if (!plantilla) throw new NotFoundException('Plantilla no encontrada.');
 
@@ -134,12 +135,13 @@ export class PlantillasService {
     });
   }
 
-  private validarArchivoDocx(archivo: Express.Multer.File) {
+  private async validarArchivoDocx(archivo: Express.Multer.File) {
     if (!archivo) throw new BadRequestException('Se requiere un archivo .docx.');
     const extension = archivo.originalname.split('.').pop()?.toLowerCase();
     if (extension !== 'docx') {
       throw new BadRequestException('Solo se permiten plantillas en formato .docx.');
     }
+    await validarDocxSeguro(archivo.buffer);
   }
 
   private nombreDesdeArchivo(nombreArchivo: string): string {

@@ -17,8 +17,10 @@ import * as bcrypt from 'bcryptjs';
 describe('AuthService', () => {
   let authService: AuthService;
   let usuarioRepo: jest.Mocked<UsuarioRepositorio>;
+  let jwtSign: jest.Mock;
 
   beforeEach(async () => {
+    jwtSign = jest.fn().mockReturnValue('token-jwt-test');
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
@@ -26,12 +28,13 @@ describe('AuthService', () => {
           provide: UsuarioRepositorio,
           useValue: {
             buscarParaLogin: jest.fn(),
+            incrementarVersionSesion: jest.fn(),
           },
         },
         {
           provide: JwtService,
           useValue: {
-            sign: jest.fn().mockReturnValue('token-jwt-test'),
+            sign: jwtSign,
           },
         },
         {
@@ -60,6 +63,7 @@ describe('AuthService', () => {
       rol: RolUsuario.Cargador,
       responsableProcesoInstitucional: false,
       activo: true,
+      versionSesion: 0,
       idExterno: null,
       origenDato: 'Manual',
       fechaSincronizacion: null,
@@ -80,15 +84,20 @@ describe('AuthService', () => {
 
     expect(resultado.token).toBe('token-jwt-test');
     expect(resultado.usuario.rol).toBe(RolUsuario.Cargador);
+    expect(jwtSign).toHaveBeenCalledWith(
+      expect.objectContaining({ sub: 'usr-1', tv: 0 }),
+    );
   });
 
-  it('debe rechazar correo fuera del dominio institucional', async () => {
+  it('debe rechazar correo fuera del dominio institucional sin revelar el dominio', async () => {
     await expect(
       authService.iniciarSesion({
         correo: 'usuario@gmail.com',
         contrasena: 'test1234',
       }),
-    ).rejects.toThrow(UnauthorizedException);
+    ).rejects.toThrow('Credenciales inválidas.');
+    expect(usuarioRepo.buscarParaLogin).not.toHaveBeenCalled();
+    expect(bcrypt.compare).toHaveBeenCalled();
   });
 
   it('debe rechazar credenciales inválidas', async () => {
@@ -111,15 +120,17 @@ describe('AuthService', () => {
       rol: RolUsuario.Cargador,
       activo: false,
       responsableProcesoInstitucional: false,
+      versionSesion: 0,
     });
 
     await expect(
       authService.iniciarSesion({ correo: 'inactiva@uniautonoma.edu.co', contrasena: 'clave-de-prueba' }),
-    ).rejects.toThrow('Usuario inactivo');
+    ).rejects.toThrow('Credenciales inválidas.');
   });
 
-  it('rechaza usuario inexistente con el mismo mensaje genérico (sin filtrar existencia)', async () => {
+  it('rechaza usuario inexistente con el mismo mensaje genérico y ejecuta bcrypt señuelo', async () => {
     usuarioRepo.buscarParaLogin.mockResolvedValueOnce(null);
+    (bcrypt.compare as jest.Mock).mockResolvedValue(false);
 
     await expect(
       authService.iniciarSesion({
@@ -127,6 +138,15 @@ describe('AuthService', () => {
         contrasena: "' OR 1=1 --",
       }),
     ).rejects.toThrow('Credenciales inválidas.');
+    expect(bcrypt.compare).toHaveBeenCalledWith(
+      "' OR 1=1 --",
+      expect.stringMatching(/^\$2[aby]\$10\$/),
+    );
+  });
+
+  it('cerrarSesion incrementa la versión de sesión del usuario', async () => {
+    await authService.cerrarSesion('usr-1');
+    expect(usuarioRepo.incrementarVersionSesion).toHaveBeenCalledWith('usr-1');
   });
 
   it('pasa el correo normalizado al repositorio (consulta parametrizada)', async () => {

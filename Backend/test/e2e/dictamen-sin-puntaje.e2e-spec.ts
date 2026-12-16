@@ -94,11 +94,13 @@ describe('Dictamen sin puntaje G2/G4 (T-006.2)', () => {
       sub: responsable.id,
       correo: responsable.correo,
       rol: responsable.rol,
+      tv: 0,
     });
     tokenRevisorInstitucional = jwt.sign({
       sub: revisorInstitucional.id,
       correo: revisorInstitucional.correo,
       rol: revisorInstitucional.rol,
+      tv: 0,
     });
 
     // G4 vive en el trámite institucional de renovación.

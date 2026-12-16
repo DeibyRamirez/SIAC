@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { createHash, randomUUID } from 'crypto';
 import JSZip from 'jszip';
 import mammoth from 'mammoth';
+import { validarDocxSeguro } from './validar-docx';
 
 import {
   ComentarioWordEntrada,
@@ -36,6 +37,10 @@ export class ServicioManipulacionDocx {
         'El archivo no es un documento Word (.docx) válido.',
       );
     }
+  }
+
+  async validarContenidoDocxSeguro(buffer: Buffer): Promise<void> {
+    await validarDocxSeguro(buffer);
   }
 
   /** @deprecated Usar lectura en core.xml; mantiene compatibilidad con archivos antiguos. */

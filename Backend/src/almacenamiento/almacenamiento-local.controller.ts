@@ -46,6 +46,12 @@ export class AlmacenamientoLocalController {
       throw new ForbiddenException('Clave de archivo no permitida.');
     }
 
+    const expira = typeof req.query.expira === 'string' ? req.query.expira : '';
+    const firma = typeof req.query.firma === 'string' ? req.query.firma : '';
+    if (!this.almacenamiento.verificarFirmaUrlLocal(clave, expira, firma)) {
+      throw new ForbiddenException('Enlace de archivo inválido o vencido.');
+    }
+
     if (!this.almacenamiento.existeArchivoLocal(clave)) {
       throw new NotFoundException('Archivo no encontrado.');
     }

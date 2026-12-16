@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { EstadoEvidencia, RolUsuario } from '@prisma/client';
 import { DocumentosService } from './documentos.service';
 import { EvidenciaRepositorio } from './evidencia.repositorio';
@@ -59,17 +59,17 @@ describe('DocumentosService · borradores privados del autor', () => {
   });
 
   it.each(ajenos)('$rol no consulta un borrador ajeno (detalle, historial, versiones, comentarios)', async (usuario) => {
-    await expect(servicio.obtenerPorId('ev-1', usuario)).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(servicio.obtenerHistorial('ev-1', usuario)).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(servicio.listarVersiones('ev-1', usuario)).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(servicio.listarComentarios('ev-1', usuario)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(servicio.obtenerPorId('ev-1', usuario)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(servicio.obtenerHistorial('ev-1', usuario)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(servicio.listarVersiones('ev-1', usuario)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(servicio.listarComentarios('ev-1', usuario)).rejects.toBeInstanceOf(NotFoundException);
     expect(evidenciaRepo.obtenerHistorial).not.toHaveBeenCalled();
     expect(evidenciaRepo.listarVersiones).not.toHaveBeenCalled();
   });
 
   it.each(ajenos)('$rol no obtiene URL firmada ni versión de un borrador ajeno', async (usuario) => {
-    await expect(servicio.obtenerUrlDescarga('ev-1', usuario)).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(servicio.obtenerUrlDescarga('ev-1', usuario, 1)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(servicio.obtenerUrlDescarga('ev-1', usuario)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(servicio.obtenerUrlDescarga('ev-1', usuario, 1)).rejects.toBeInstanceOf(NotFoundException);
     expect(almacenamiento.generarUrlFirmada).not.toHaveBeenCalled();
   });
 
@@ -83,7 +83,7 @@ describe('DocumentosService · borradores privados del autor', () => {
   it('un borrador que ya pasó por revisión sigue siendo privado (sin excepción por historial)', async () => {
     await expect(
       servicio.obtenerPorId('ev-1', { id: 'admin', rol: RolUsuario.Administrador }),
-    ).rejects.toThrow('El borrador solo lo consulta quien lo subió.');
+    ).rejects.toThrow('Evidencia no encontrada.');
   });
 
   it('fuera de Borrador el Administrador consulta y descarga como antes', async () => {
