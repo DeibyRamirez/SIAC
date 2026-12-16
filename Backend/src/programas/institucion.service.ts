@@ -88,7 +88,8 @@ export class InstitucionService {
     throw new ForbiddenException('No tiene permiso para consultar el progreso institucional.');
   }
 
-  async obtenerResumen() {
+  async obtenerResumen(usuario: UsuarioInstitucionToken) {
+    await this.exigirAccesoProgresoInstitucional(usuario);
     const institucion = await this.prisma.institucion.findFirst();
     if (!institucion) throw new NotFoundException('Institución no configurada.');
     const tramite = tramitePorTipo(institucion.tipoTramiteActivo);

@@ -66,4 +66,20 @@ export class AuthController {
   obtenerPerfil(@Request() req: { user: unknown }) {
     return req.user;
   }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(AuthGuard('jwt'))
+  @ApiContrato({
+    resumen: 'Cierra la sesión e invalida los tokens emitidos',
+    roles: ['autenticado'],
+    descripcionRespuesta: 'Confirma la revocación de la sesión del usuario.',
+    tambien: [401],
+    detalle:
+      'Incrementa la versión de sesión del usuario: los JWT emitidos antes dejan de ser válidos.',
+  })
+  async cerrarSesion(@Request() req: { user: { id: string } }) {
+    await this.authService.cerrarSesion(req.user.id);
+    return { ok: true };
+  }
 }

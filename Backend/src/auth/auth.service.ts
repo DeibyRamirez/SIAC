@@ -6,6 +6,14 @@ import { IniciarSesionDto, RespuestaAuthDto } from './dto/auth.dto';
 import { UsuarioRepositorio } from '../usuarios/usuario.repositorio';
 import { fijarUsuarioEnContexto } from '../prisma/contexto-rls';
 
+/**
+ * Hash bcrypt de costo 10 usado como señuelo para que el login de un correo inexistente
+ * tarde lo mismo que el de una cuenta real y no permita enumerar cuentas por tiempo.
+ */
+const HASH_SEÑUELO = '$2a$10$0uOiv3O7m1gUAM5uv7XPVeuGOYNaFtsFYCseCNxkF6ox3B7o/Vlnm';
+
+const MENSAJE_CREDENCIALES_INVALIDAS = 'Credenciales inválidas.';
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -17,26 +25,16 @@ export class AuthService {
   async iniciarSesion(dto: IniciarSesionDto): Promise<RespuestaAuthDto> {
     const dominio = this.config.get<string>('DOMINIO_INSTITUCIONAL') ?? 'uniautonoma.edu.co';
     const correo = dto.correo.trim().toLowerCase();
+    const dominioValido = correo.endsWith(`@${dominio}`);
+    const usuario = dominioValido ? await this.usuarioRepo.buscarParaLogin(correo) : null;
 
-    if (!correo.endsWith(`@${dominio}`)) {
-      throw new UnauthorizedException(
-        `Solo se permiten cuentas @${dominio}.`,
-      );
-    }
-
-    const usuario = await this.usuarioRepo.buscarParaLogin(correo);
-    if (!usuario) {
-      throw new UnauthorizedException('Credenciales inválidas.');
-    }
-
-    const coincide = await bcrypt.compare(dto.contrasena, usuario.contrasena);
-    if (!coincide) {
-      throw new UnauthorizedException('Credenciales inválidas.');
-    }
-
-    // Un usuario desactivado no recibe token (antes se emitía y solo fallaba al usarlo).
-    if (!usuario.activo) {
-      throw new UnauthorizedException('Usuario inactivo. Contacte al administrador.');
+    // Siempre se ejecuta bcrypt (contra el hash real o el señuelo) para evitar el oráculo de tiempos.
+    const coincide = await bcrypt.compare(
+      dto.contrasena,
+      usuario?.contrasena ?? HASH_SEÑUELO,
+    );
+    if (!dominioValido || !usuario || !coincide || !usuario.activo) {
+      throw new UnauthorizedException(MENSAJE_CREDENCIALES_INVALIDAS);
     }
     fijarUsuarioEnContexto(usuario.id, usuario.rol);
 
@@ -44,6 +42,7 @@ export class AuthService {
       sub: usuario.id,
       correo: usuario.correo,
       rol: usuario.rol,
+      tv: usuario.versionSesion,
     });
 
     return {
@@ -56,5 +55,9 @@ export class AuthService {
         responsableProcesoInstitucional: usuario.responsableProcesoInstitucional,
       },
     };
+  }
+
+  async cerrarSesion(usuarioId: string): Promise<void> {
+    await this.usuarioRepo.incrementarVersionSesion(usuarioId);
   }
 }

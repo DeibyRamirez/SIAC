@@ -1,4 +1,9 @@
-import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { CodigoDocumentoGuia, EstadoEvidencia, RolUsuario } from '@prisma/client';
 import { DocumentosService } from './documentos.service';
 import { EvidenciaRepositorio } from './evidencia.repositorio';
@@ -247,6 +252,7 @@ function crearServicio(
     {
       validarFirmaSubida: jest.fn(),
       validarEsDocxZip: jest.fn(),
+        validarContenidoDocxSeguro: jest.fn().mockResolvedValue(undefined),
       procesarDocxPostDictamen: jest.fn(),
     } as never,
     {
@@ -895,6 +901,7 @@ describe('DocumentosService · descarga con comentarios del revisor', () => {
       {
         validarFirmaSubida: jest.fn(),
         validarEsDocxZip: jest.fn(),
+        validarContenidoDocxSeguro: jest.fn().mockResolvedValue(undefined),
         procesarDocxPostDictamen: jest.fn(),
       } as never,
       {
@@ -1195,6 +1202,7 @@ describe('DocumentosService · versión subida por el revisor', () => {
       {
         validarFirmaSubida,
         validarEsDocxZip: jest.fn(),
+        validarContenidoDocxSeguro: jest.fn().mockResolvedValue(undefined),
         firmarDescarga: jest.fn().mockResolvedValue(Buffer.from('firmado')),
         inyectarComentariosWord: jest.fn().mockResolvedValue({ buffer: Buffer.from('docx'), inyectados: 0, omitidos: 0 }),
         procesarDocxPostDictamen: jest.fn(),
@@ -1302,7 +1310,7 @@ describe('DocumentosService · versión subida por el revisor', () => {
     expect(repositorio.registrarVersionConCas).not.toHaveBeenCalled();
   });
 
-  it('rechaza al revisor fuera del alcance del programa (403)', async () => {
+  it('rechaza al revisor fuera del alcance del programa (404 uniforme)', async () => {
     const repositorio = prepararRepositorio();
     const { servicio } = crearServicioRevisor(repositorio, { asignado: false });
     const archivo = await archivoRevisor();
@@ -1312,7 +1320,7 @@ describe('DocumentosService · versión subida por el revisor', () => {
         id: 'rev-ajeno',
         rol: RolUsuario.Revisor,
       }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    ).rejects.toBeInstanceOf(NotFoundException);
     expect(repositorio.registrarVersionConCas).not.toHaveBeenCalled();
   });
 

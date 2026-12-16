@@ -43,17 +43,20 @@ describe('límite de tasa por clave', () => {
     await app.close();
   });
 
-  it('permite 1 POST y responde 429 en español al segundo, sin mezclar el cupo del GET', async () => {
+  it('permite 1 POST y responde 429 al segundo aunque rote la x-api-key, sin mezclar el cupo del GET', async () => {
     const clave = 'siac_clave-de-prueba';
     await request(app.getHttpServer()).post('/tasa').set('x-api-key', clave).expect(201);
-    const bloqueado = await request(app.getHttpServer()).post('/tasa').set('x-api-key', clave).expect(429);
+    const bloqueado = await request(app.getHttpServer())
+      .post('/tasa')
+      .set('x-api-key', 'otra-clave-arbitraria')
+      .expect(429);
     expect(bloqueado.body.message).toBe(
       'Demasiadas solicitudes para esta clave. Intente de nuevo en un minuto.',
     );
     expect(JSON.stringify(bloqueado.body)).not.toContain(clave);
 
     await request(app.getHttpServer()).get('/tasa').set('x-api-key', clave).expect(200);
-    await request(app.getHttpServer()).get('/tasa').set('x-api-key', clave).expect(200);
-    await request(app.getHttpServer()).get('/tasa').set('x-api-key', clave).expect(429);
+    await request(app.getHttpServer()).get('/tasa').set('x-api-key', 'tercera-clave').expect(200);
+    await request(app.getHttpServer()).get('/tasa').set('x-api-key', 'cuarta-clave').expect(429);
   });
 });

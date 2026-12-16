@@ -122,6 +122,8 @@ model Usuario {
   /// Responsable asignado del proceso institucional único (G3/G4): carga si es Cargador, revisión si es Revisor.
   responsableProcesoInstitucional Boolean @default(false)
   activo               Boolean       @default(true)
+  /// Versión de sesión: se incrementa al cerrar sesión o cambiar contraseña para revocar JWT previos.
+  versionSesion        Int           @default(0)
   idExterno            String?       @unique @db.VarChar(100)
   origenDato           OrigenDato    @default(Manual)
   fechaSincronizacion  DateTime?

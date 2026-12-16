@@ -54,6 +54,7 @@ export class InstitucionController {
     resumen: 'Resumen institucional',
     roles: ['Administrador', 'SuperAdmin', 'Cargador', 'Revisor'],
     tambien: [404],
+    detalle: '403 si quien consulta no es responsable del proceso institucional.',
   })
   @Roles(
     RolUsuario.Administrador,
@@ -61,8 +62,8 @@ export class InstitucionController {
     RolUsuario.Cargador,
     RolUsuario.Revisor,
   )
-  obtenerResumen() {
-    return this.institucionService.obtenerResumen();
+  obtenerResumen(@Req() req: { user: { id: string; rol: RolUsuario } }) {
+    return this.institucionService.obtenerResumen(req.user);
   }
 
   @Patch()

@@ -34,9 +34,9 @@ import {
 
 } from 'fs';
 
-import { join, dirname } from 'path';
+import { resolve, dirname, sep } from 'path';
 
-import { randomUUID } from 'crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'crypto';
 
 import { sanitizarSegmentoClaveS3 } from './utilidades-nombre-archivo';
 
@@ -70,13 +70,20 @@ export class AlmacenamientoService {
 
   private readonly rutaLocal: string;
 
-
+  /** Secreto para firmar URLs locales; en producción se deriva de JWT_SECRETO (obligatorio). */
+  private readonly secretoFirmaUrl: string;
 
   constructor(private readonly config: ConfigService) {
 
     this.usarLocal = config.get('S3_USAR_ALMACEN_LOCAL') === 'true';
 
     this.rutaLocal = config.get('ALMACEN_LOCAL_RUTA') ?? './almacen-local';
+
+    const secretoConfigurado =
+      config.get<string>('JWT_SECRETO')?.trim() ||
+      config.get<string>('ALMACEN_LOCAL_FIRMA_SECRETO')?.trim();
+    // Si falta (p. ej. pruebas unitarias aisladas), cada proceso genera uno efímero.
+    this.secretoFirmaUrl = secretoConfigurado || randomBytes(32).toString('hex');
 
     this.bucketEvidencias = config.get('S3_BUCKET') ?? 'evidencias';
 
@@ -211,6 +218,32 @@ export class AlmacenamientoService {
 
   }
 
+  private resolverRutaLocal(clave: string): string {
+    const raiz = resolve(this.rutaLocal);
+    const ruta = resolve(raiz, clave);
+    if (ruta !== raiz && !ruta.startsWith(`${raiz}${sep}`)) {
+      throw new Error('La clave de archivo sale del almacén local.');
+    }
+    return ruta;
+  }
+
+  private firmarClaveLocal(clave: string, expiraEn: number): string {
+    return createHmac('sha256', this.secretoFirmaUrl)
+      .update(`${clave}\n${expiraEn}`)
+      .digest('hex');
+  }
+
+  verificarFirmaUrlLocal(clave: string, expira: string, firma: string): boolean {
+    if (!/^\d+$/.test(expira) || !/^[0-9a-f]{64}$/i.test(firma)) return false;
+    const expiraEn = Number.parseInt(expira, 10);
+    if (!Number.isSafeInteger(expiraEn) || expiraEn < Math.floor(Date.now() / 1000)) return false;
+    const esperada = this.firmarClaveLocal(clave, expiraEn);
+    const recibida = Buffer.from(firma.toLowerCase(), 'utf8');
+    const calculada = Buffer.from(esperada, 'utf8');
+    if (recibida.length !== calculada.length) return false;
+    return timingSafeEqual(recibida, calculada);
+  }
+
 
 
   async subirArchivo(
@@ -231,7 +264,7 @@ export class AlmacenamientoService {
 
     if (this.usarLocal) {
 
-      const rutaCompleta = join(this.rutaLocal, clave);
+      const rutaCompleta = this.resolverRutaLocal(clave);
 
       const dir = dirname(rutaCompleta);
 
@@ -273,9 +306,7 @@ export class AlmacenamientoService {
 
     if (this.usarLocal) {
 
-      const ruta = clave.startsWith(this.rutaLocal) ? clave : join(this.rutaLocal, clave);
-
-      return readFileSync(ruta);
+      return readFileSync(this.resolverRutaLocal(clave));
 
     }
 
@@ -320,7 +351,12 @@ export class AlmacenamientoService {
 
     if (this.usarLocal) {
 
-      return { url: `/api/v1/almacen-local/${clave}`, expiraEn: expiraSegundos };
+      const expiraEpoch = Math.floor(Date.now() / 1000) + expiraSegundos;
+      const firma = this.firmarClaveLocal(clave, expiraEpoch);
+      return {
+        url: `/api/v1/almacen-local/${clave}?expira=${expiraEpoch}&firma=${firma}`,
+        expiraEn: expiraSegundos,
+      };
 
     }
 
@@ -342,17 +378,18 @@ export class AlmacenamientoService {
 
   existeArchivoLocal(clave: string): boolean {
     if (!this.usarLocal) return false;
-    const ruta = clave.startsWith(this.rutaLocal) ? clave : join(this.rutaLocal, clave);
-    return existsSync(ruta);
+    try {
+      return existsSync(this.resolverRutaLocal(clave));
+    } catch {
+      return false;
+    }
   }
 
   crearStreamDescarga(clave: string) {
 
     if (this.usarLocal) {
 
-      const ruta = clave.startsWith(this.rutaLocal) ? clave : join(this.rutaLocal, clave);
-
-      return createReadStream(ruta);
+      return createReadStream(this.resolverRutaLocal(clave));
 
     }
 
@@ -386,7 +423,7 @@ export class AlmacenamientoService {
 
     if (this.usarLocal) {
 
-      const ruta = clave.startsWith(this.rutaLocal) ? clave : join(this.rutaLocal, clave);
+      const ruta = this.resolverRutaLocal(clave);
 
       if (existsSync(ruta)) unlinkSync(ruta);
 

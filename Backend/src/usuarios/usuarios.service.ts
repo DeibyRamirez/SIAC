@@ -12,7 +12,7 @@ import { UsuarioRepositorio } from './usuario.repositorio';
 import { CrearUsuarioDto, ActualizarUsuarioDto } from '../auth/dto/auth.dto';
 import { UsuarioAlcance } from '../common/alcance/servicio-alcance-programa';
 
-type UsuarioSinContrasena = Omit<Usuario, 'contrasena'>;
+type UsuarioSinContrasena = Omit<Usuario, 'contrasena' | 'versionSesion'>;
 
 @Injectable()
 export class UsuariosService {
@@ -22,7 +22,7 @@ export class UsuariosService {
   ) {}
 
   private sinContrasena(usuario: Usuario | UsuarioSinContrasena): UsuarioSinContrasena {
-    const { contrasena: _omitida, ...resto } = usuario as Usuario;
+    const { contrasena: _omitida, versionSesion: _version, ...resto } = usuario as Usuario;
     return resto;
   }
 
@@ -77,6 +77,7 @@ export class UsuariosService {
     if (dto.activo !== undefined) datos.activo = dto.activo;
     if (dto.contrasena) {
       datos.contrasena = await bcrypt.hash(dto.contrasena, 10);
+      datos.versionSesion = { increment: 1 };
     }
 
     const actualizado = await this.usuarioRepo.actualizar(id, datos);

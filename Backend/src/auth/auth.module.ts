@@ -7,6 +7,7 @@ import { AuthController } from './auth.controller';
 import { JwtStrategy } from './jwt.strategy';
 import { UsuarioRepositorio } from '../usuarios/usuario.repositorio';
 import { GuardiaTasaLogin } from './guardia-tasa-login';
+import { obtenerSecretoJwt } from './secreto-jwt';
 
 @Module({
   imports: [
@@ -15,7 +16,7 @@ import { GuardiaTasaLogin } from './guardia-tasa-login';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
-        secret: config.get<string>('JWT_SECRETO') ?? 'dev-secreto',
+        secret: obtenerSecretoJwt(config),
         signOptions: {
           expiresIn: config.get<string>('JWT_EXPIRACION') ?? '8h',
         },

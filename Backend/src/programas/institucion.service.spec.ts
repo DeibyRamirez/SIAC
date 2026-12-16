@@ -82,6 +82,20 @@ describe('InstitucionService', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(avanceProceso.calcularProgresoInstitucion).not.toHaveBeenCalled();
   });
+
+  it('obtenerResumen rechaza Cargador sin responsable institucional', async () => {
+    (alcance.esResponsableProcesoInstitucional as jest.Mock).mockResolvedValue(false);
+    await expect(
+      servicio.obtenerResumen({ id: 'cargador-1', rol: RolUsuario.Cargador }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('obtenerResumen permite Cargador responsable institucional', async () => {
+    (alcance.esResponsableProcesoInstitucional as jest.Mock).mockResolvedValue(true);
+    await expect(
+      servicio.obtenerResumen({ id: 'cargador-1', rol: RolUsuario.Cargador }),
+    ).resolves.toMatchObject({ id: 'inst-cuac', tipoTramiteActivo: institucion.tipoTramiteActivo });
+  });
 });
 
 describe('AvanceProcesoSIACService institucional', () => {

@@ -17,8 +17,67 @@ function opcionesCookie() {
   };
 }
 
+function normalizarOrigen(valor: string): string {
+  return valor.trim().replace(/\/+$/, '');
+}
+
+function origenesPermitidos(request: Request): string[] {
+  const url = new URL(request.url);
+  const origenes = [normalizarOrigen(url.origin)];
+  const host = request.headers.get('host')?.trim();
+  if (host) {
+    const proto =
+      request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() ||
+      url.protocol.replace(':', '');
+    origenes.push(normalizarOrigen(`${proto}://${host}`));
+  }
+  const configurado = process.env.FRONTEND_URL?.trim();
+  if (configurado) {
+    try {
+      origenes.push(normalizarOrigen(new URL(configurado).origin));
+    } catch {
+      // Una variable de entorno mal formada no amplía la lista de orígenes permitidos.
+    }
+  }
+  return [...new Set(origenes)];
+}
+
+/** Rechaza solicitudes sin Origin/Referer válido para evitar login CSRF. */
+export function origenPermitido(request: Request): boolean {
+  const permitidos = origenesPermitidos(request);
+  const origin = request.headers.get('origin');
+  if (origin) {
+    return permitidos.includes(normalizarOrigen(origin));
+  }
+  const referer = request.headers.get('referer');
+  if (!referer) return false;
+  try {
+    return permitidos.includes(normalizarOrigen(new URL(referer).origin));
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(request: Request) {
-  const cuerpo = await request.json();
+  if (!origenPermitido(request)) {
+    return NextResponse.json({ message: 'Origen no permitido.' }, { status: 403 });
+  }
+
+  const contentType = request.headers.get('content-type')?.toLowerCase() ?? '';
+  if (!contentType.startsWith('application/json')) {
+    return NextResponse.json(
+      { message: 'El cuerpo debe enviarse como application/json.' },
+      { status: 415 },
+    );
+  }
+
+  let cuerpo: unknown;
+  try {
+    cuerpo = await request.json();
+  } catch {
+    return NextResponse.json({ message: 'JSON inválido.' }, { status: 400 });
+  }
+
   const respuesta = await fetch(`${urlBackendInterna()}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -51,6 +110,19 @@ export async function GET() {
 }
 
 export async function DELETE() {
+  const almacen = await cookies();
+  const token = almacen.get(NOMBRE_COOKIE_SESION)?.value;
+  if (token) {
+    try {
+      await fetch(`${urlBackendInterna()}/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch {
+      // La cookie local se limpia aunque el backend no esté disponible.
+    }
+  }
+
   const salida = NextResponse.json({ ok: true });
   salida.cookies.set(NOMBRE_COOKIE_SESION, '', {
     ...opcionesCookie(),

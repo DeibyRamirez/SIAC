@@ -5,11 +5,14 @@ import { ConfigService } from '@nestjs/config';
 import { RolUsuario } from '@prisma/client';
 import { UsuarioRepositorio } from '../usuarios/usuario.repositorio';
 import { fijarUsuarioEnContexto } from '../prisma/contexto-rls';
+import { obtenerSecretoJwt } from './secreto-jwt';
 
 export interface PayloadJwt {
   sub: string;
   correo: string;
   rol: RolUsuario;
+  /** Versión de sesión del usuario al emitir el token. */
+  tv?: number;
 }
 
 @Injectable()
@@ -21,7 +24,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: config.get<string>('JWT_SECRETO') ?? 'dev-secreto',
+      secretOrKey: obtenerSecretoJwt(config),
     });
   }
 
@@ -30,7 +33,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Token inválido o usuario inactivo.');
     }
     const usuario = await this.usuarioRepo.buscarSesion(payload.sub);
-    if (!usuario || !usuario.activo) {
+    if (!usuario || !usuario.activo || !Number.isInteger(payload.tv) || payload.tv !== usuario.versionSesion) {
       throw new UnauthorizedException('Token inválido o usuario inactivo.');
     }
     // RLS: desde aquí las consultas de la petición corren como este usuario.

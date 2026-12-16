@@ -76,7 +76,12 @@ describe('Flujo de carga y panel (CP-E2E-01 a CP-E2E-05)', () => {
     const ajeno = await crearUsuarioE2E(ctx.prisma, { alias: 'revisor-medicina', rol: RolUsuario.Revisor, contrasena: 'RevisorAjeno2026' });
     await asignarPrograma(ctx.prisma, ajeno.id, medicinaId);
     // El login exige el dominio institucional; para el usuario sintético se firma el mismo JWT que emite /auth/login.
-    tokenRevisorAjeno = ctx.app.get(JwtService).sign({ sub: ajeno.id, correo: ajeno.correo, rol: ajeno.rol });
+    tokenRevisorAjeno = ctx.app.get(JwtService).sign({
+      sub: ajeno.id,
+      correo: ajeno.correo,
+      rol: ajeno.rol,
+      tv: 0,
+    });
   });
 
   afterAll(async () => {
@@ -144,12 +149,12 @@ describe('Flujo de carga y panel (CP-E2E-01 a CP-E2E-05)', () => {
     expect(JSON.stringify(body)).toMatch(/docx|Word/i);
   });
 
-  it('CP-E2E-03: un Revisor de otro programa no puede dictaminar la evidencia de Derecho (403)', async () => {
+  it('CP-E2E-03: un Revisor de otro programa no puede dictaminar la evidencia de Derecho (404 uniforme)', async () => {
     await request(servidor())
       .post(`/api/v1/evidencias/${evidenciaG1Id}/dictamen`)
       .set('Authorization', `Bearer ${tokenRevisorAjeno}`)
       .send({ condiciones: CONDICIONES_G1.map((codigo) => ({ codigo, cumple: true })) })
-      .expect(403);
+      .expect(404);
   });
 
   it('CP-E2E-04: el Administrador no ve un borrador nunca enviado y no se crea otra G1 con una abierta', async () => {

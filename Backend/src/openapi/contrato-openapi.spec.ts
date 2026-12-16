@@ -52,7 +52,7 @@ function prepararEntornoContrato(): void {
   process.env.S3_USAR_ALMACEN_LOCAL = 'true';
   process.env.ALMACEN_LOCAL_RUTA = '/tmp/siac-openapi-almacen';
   if (!process.env.JWT_SECRETO) {
-    process.env.JWT_SECRETO = 'solo-para-generar-el-contrato';
+    process.env.JWT_SECRETO = 'x'.repeat(32);
   }
 }
 

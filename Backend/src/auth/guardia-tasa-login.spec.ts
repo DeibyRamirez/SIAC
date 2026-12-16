@@ -65,3 +65,56 @@ describe('límite de tasa en POST /auth/login', () => {
     );
   });
 });
+
+describe('límite de tasa por cuenta ante rotación de X-Forwarded-For', () => {
+  let app: INestApplication;
+  const limite = 2;
+
+  beforeAll(async () => {
+    process.env.AUTH_LOGIN_LIMITE_INTENTOS = String(limite);
+    process.env.AUTH_LOGIN_LIMITE_TTL_MS = '60000';
+    process.env.TRUST_PROXY = '1';
+    const modulo = await Test.createTestingModule({
+      imports: [
+        ThrottlerModule.forRoot({
+          throttlers: [
+            { name: 'login', ttl: 60_000, limit: limiteLoginIntentos() },
+            { name: 'cifras', ttl: 60_000, limit: 120 },
+          ],
+        }),
+      ],
+      controllers: [ControladorLoginPrueba],
+      providers: [GuardiaTasaLogin],
+    }).compile();
+
+    const aplicacion = modulo.createNestApplication();
+    configurarConfianzaProxy(aplicacion);
+    await aplicacion.init();
+    app = aplicacion;
+  });
+
+  afterAll(async () => {
+    await app.close();
+    process.env.TRUST_PROXY = 'false';
+  });
+
+  it('bloquea la misma cuenta aunque cambie la IP simulada en X-Forwarded-For', async () => {
+    const cuerpo = { correo: 'cuenta.fija@uniautonoma.edu.co', contrasena: 'incorrecta' };
+    await request(app.getHttpServer())
+      .post('/auth/login')
+      .set('X-Forwarded-For', '203.0.113.1')
+      .send(cuerpo)
+      .expect(200);
+    await request(app.getHttpServer())
+      .post('/auth/login')
+      .set('X-Forwarded-For', '203.0.113.2')
+      .send(cuerpo)
+      .expect(200);
+    const bloqueado = await request(app.getHttpServer())
+      .post('/auth/login')
+      .set('X-Forwarded-For', '203.0.113.3')
+      .send(cuerpo)
+      .expect(429);
+    expect(bloqueado.body.message).toContain('Demasiados intentos');
+  });
+});

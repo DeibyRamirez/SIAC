@@ -151,7 +151,7 @@ export class DocumentosService {
 
   ) {
 
-    this.validarArchivo(archivo);
+    await this.validarArchivo(archivo);
     const publicarVerificado = this.esPublicarComoVerificado(dto.publicarComoVerificado);
     if (publicarVerificado && usuario.rol !== RolUsuario.Revisor) {
       throw new BadRequestException(
@@ -551,9 +551,15 @@ export class DocumentosService {
 
     if (!evidencia) return this.lanzarNoEncontradaOProhibida(id);
 
-
-
-    await this.verificarAccesoLectura(evidencia, usuario);
+    try {
+      await this.verificarAccesoLectura(evidencia, usuario);
+    } catch (error) {
+      // No revelar si la evidencia existe cuando el usuario no tiene acceso a ella.
+      if (error instanceof ForbiddenException) {
+        throw new NotFoundException('Evidencia no encontrada.');
+      }
+      throw error;
+    }
 
     return evidencia;
 
@@ -585,7 +591,7 @@ export class DocumentosService {
 
   ) {
 
-    this.validarArchivo(archivo);
+    await this.validarArchivo(archivo);
 
 
 
@@ -660,7 +666,7 @@ export class DocumentosService {
     archivo: Express.Multer.File,
     usuario: UsuarioToken,
   ) {
-    this.validarArchivo(archivo);
+    await this.validarArchivo(archivo);
     if (
       usuario.rol !== RolUsuario.Revisor &&
       usuario.rol !== RolUsuario.Administrador &&
@@ -725,7 +731,7 @@ export class DocumentosService {
     archivo: Express.Multer.File,
     usuario: UsuarioToken,
   ) {
-    this.validarArchivo(archivo);
+    await this.validarArchivo(archivo);
     const preparado = await this.prepararCandidatoRevisor(id, archivo, usuario);
     return {
       versionOrigen: preparado.versionOrigen,
@@ -747,7 +753,7 @@ export class DocumentosService {
     versionOrigen: number,
     usuario: UsuarioToken,
   ) {
-    this.validarArchivo(archivo);
+    await this.validarArchivo(archivo);
     const preparado = await this.prepararCandidatoRevisor(
       id,
       archivo,
@@ -953,6 +959,9 @@ export class DocumentosService {
 
     const evidencia = await this.obtenerPorId(id, usuario);
 
+    if (evidencia.estado !== EstadoEvidencia.Borrador) {
+      throw new ConflictException('Solo se pueden eliminar evidencias en estado Borrador.');
+    }
     this.verificarEdicion(evidencia, usuario);
 
 
@@ -1790,7 +1799,7 @@ export class DocumentosService {
 
 
 
-  private validarArchivo(archivo: Express.Multer.File) {
+  private async validarArchivo(archivo: Express.Multer.File) {
 
     if (!archivo) throw new BadRequestException('Se requiere un archivo.');
 
@@ -1839,16 +1848,14 @@ export class DocumentosService {
       throw new BadRequestException('El archivo supera el tamaño máximo de 20 MB.');
 
     }
+    await this.docx.validarContenidoDocxSeguro(archivo.buffer);
 
   }
 
 
 
-  /** 403 si la evidencia existe pero la RLS la oculta al usuario; 404 si no existe. */
-  private async lanzarNoEncontradaOProhibida(id: string): Promise<never> {
-    if (await this.evidenciaRepo.existe(id)) {
-      throw new ForbiddenException('No tiene acceso a esta evidencia.');
-    }
+  /** Respuesta uniforme para no revelar la existencia de evidencias ajenas o inexistentes. */
+  private async lanzarNoEncontradaOProhibida(_id: string): Promise<never> {
     throw new NotFoundException('Evidencia no encontrada.');
   }
 
@@ -1979,22 +1986,18 @@ export class DocumentosService {
     usuario: UsuarioToken,
 
   ) {
-
-    if (this.esSuperAdmin(usuario)) return;
-
-
-
-    if (evidencia.estado === EstadoEvidencia.Validado) {
-
-      throw new ForbiddenException('No se puede modificar una evidencia validada.');
-
-    }
-
-    if (evidencia.estado === EstadoEvidencia.Cumple) {
-      throw new ForbiddenException(
-        'No se puede modificar una evidencia que cumple todas las condiciones.',
+    const estadosEditables: EstadoEvidencia[] = [
+      EstadoEvidencia.Borrador,
+      EstadoEvidencia.ConObservaciones,
+      EstadoEvidencia.Rechazado,
+    ];
+    if (!estadosEditables.includes(evidencia.estado)) {
+      throw new ConflictException(
+        'Solo se puede modificar una evidencia en borrador, con observaciones o rechazada.',
       );
     }
+
+    if (this.esSuperAdmin(usuario)) return;
 
     if (usuario.rol === RolUsuario.Cargador && evidencia.autorId !== usuario.id) {
 

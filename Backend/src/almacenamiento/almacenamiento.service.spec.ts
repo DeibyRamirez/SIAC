@@ -2,9 +2,13 @@ import { ConfigService } from '@nestjs/config';
 import { AlmacenamientoService } from './almacenamiento.service';
 import { decodificarNombreArchivoMultipart } from './utilidades-nombre-archivo';
 
-function servicioLocal() {
+function servicioLocal(jwtSecreto = 'secreto-de-prueba-para-firmar-url-local') {
   return new AlmacenamientoService({
-    get: (clave: string) => (clave === 'S3_USAR_ALMACEN_LOCAL' ? 'true' : undefined),
+    get: (clave: string) => {
+      if (clave === 'S3_USAR_ALMACEN_LOCAL') return 'true';
+      if (clave === 'JWT_SECRETO') return jwtSecreto;
+      return undefined;
+    },
   } as unknown as ConfigService);
 }
 
@@ -44,6 +48,20 @@ describe('AlmacenamientoService.generarClaveDocumento (R-D 3a)', () => {
       ['plantillas', true],
       ['documentos', true],
     ]);
+  });
+
+  it('firma las URLs locales y rechaza firmas manipuladas o vencidas', async () => {
+    const servicio = servicioLocal();
+    const clave = 'evidencias/2026/General/Programa/ev-1/v1/doc.docx';
+    const { url } = await servicio.generarUrlFirmada(clave, 'evidencias', 60);
+    const parametros = new URL(url, 'http://localhost').searchParams;
+    const expira = parametros.get('expira') ?? '';
+    const firma = parametros.get('firma') ?? '';
+
+    expect(servicio.verificarFirmaUrlLocal(clave, expira, firma)).toBe(true);
+    expect(servicio.verificarFirmaUrlLocal(clave, expira, `${firma.slice(0, -1)}0`)).toBe(false);
+    expect(servicio.verificarFirmaUrlLocal('otra/clave.docx', expira, firma)).toBe(false);
+    expect(servicio.verificarFirmaUrlLocal(clave, '1', firma)).toBe(false);
   });
 });
 

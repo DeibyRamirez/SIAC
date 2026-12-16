@@ -76,7 +76,7 @@ describe('Versiones del revisor: validar y publicar', () => {
     });
     tokenRevisorAjeno = ctx.app
       .get(JwtService)
-      .sign({ sub: ajeno.id, correo: ajeno.correo, rol: ajeno.rol });
+      .sign({ sub: ajeno.id, correo: ajeno.correo, rol: ajeno.rol, tv: 0 });
   });
 
   afterAll(async () => {
@@ -468,7 +468,7 @@ describe('Versiones del revisor: validar y publicar', () => {
     expect(body.estado).toBe(EstadoEvidencia.Cumple);
   });
 
-  it('el revisor fuera de alcance recibe 403 también en el flujo nuevo', async () => {
+  it('el revisor fuera de alcance recibe 404 uniforme también en el flujo nuevo', async () => {
     const { evidenciaId } = await crearEscenario('Cumple');
     const firmado = await descargarFirmado(evidenciaId);
 
@@ -479,7 +479,7 @@ describe('Versiones del revisor: validar y publicar', () => {
         filename: 'G1 Documento maestro.docx',
         contentType: MIME_DOCX,
       })
-      .expect(403);
+      .expect(404);
   });
 
   it('GET /versiones devuelve un DTO sin firma, rutas ni texto de auditoría', async () => {

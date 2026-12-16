@@ -60,18 +60,32 @@ describe('BFF /api/v1/[...ruta]: compresión de la respuesta del backend', () =>
     delete process.env.API_URL_INTERNAL;
   });
 
-  it('no reenvía accept-encoding al backend y sí el token como Bearer', async () => {
+  it('no reenvía accept-encoding ni cabeceras de proxy del cliente y sí el token como Bearer', async () => {
     const espiaFetch = vi
       .fn()
       .mockResolvedValue(respuestaDescomprimida('[]', { 'content-type': 'application/json' }));
     globalThis.fetch = espiaFetch as unknown as typeof fetch;
 
-    await GET(peticionNavegador('evidencias?pagina=1'), contexto('evidencias'));
+    const peticion = new NextRequest('http://localhost/api/v1/auth/login', {
+      method: 'POST',
+      headers: {
+        accept: '*/*',
+        'accept-encoding': 'gzip, deflate, br, zstd',
+        'x-forwarded-for': '203.0.113.10',
+        'x-real-ip': '203.0.113.10',
+        forwarded: 'for=203.0.113.10',
+      },
+      body: '{}',
+    });
+    await GET(peticion, contexto('auth', 'login'));
 
     const [destino, init] = espiaFetch.mock.calls[0] as [string, RequestInit];
-    expect(destino).toBe('http://backend.prueba/api/v1/evidencias?pagina=1');
+    expect(destino).toBe('http://backend.prueba/api/v1/auth/login');
     const enviadas = new Headers(init.headers);
     expect(enviadas.has('accept-encoding')).toBe(false);
+    expect(enviadas.has('x-forwarded-for')).toBe(false);
+    expect(enviadas.has('x-real-ip')).toBe(false);
+    expect(enviadas.has('forwarded')).toBe(false);
     expect(enviadas.get('authorization')).toBe('Bearer jwt-vigente');
   });
 

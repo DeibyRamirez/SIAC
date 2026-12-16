@@ -26,6 +26,9 @@ importers:
       docx-preview:
         specifier: ^0.3.7
         version: 0.3.7
+      jszip:
+        specifier: ^3.10.2
+        version: 3.10.2
       lucide-react:
         specifier: ^1.16.0
         version: 1.40.0(react@19.2.8)
